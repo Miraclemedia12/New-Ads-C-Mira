@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Link dashboard</title>
+<style>
+  :root{--bg:#f3f5f2;--card:#fff;--ink:#14231a;--muted:#5f6f64;--line:#d9e0da;--green:#128c4a;--red:#b3261e}
+  @media (prefers-color-scheme:dark){:root{--bg:#0f1712;--card:#18221c;--ink:#e8f0ea;--muted:#92a597;--line:#2a372e;--green:#3ddc84;--red:#ff8a80}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:24px 16px}
+  main{width:100%;max-width:520px}
+  h1{font-size:22px;margin:8px 0 20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+  label{display:block;font-size:14px;color:var(--muted);margin-bottom:6px}
+  input{width:100%;padding:13px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:16px;margin-bottom:14px}
+  input:focus-visible,button:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+  button{width:100%;padding:14px;border:0;border-radius:10px;background:var(--green);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+  @media (prefers-color-scheme:dark){button{color:#08150d}}
+  button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);margin-top:10px;font-weight:500}
+  .current{word-break:break-all;font-size:14px;color:var(--muted);margin:0 0 16px}
+  .current b{color:var(--ink)}
+  #status{min-height:20px;font-size:14px;margin-top:12px}
+  .ok{color:var(--green)}.err{color:var(--red)}
+  .hidden{display:none}
+  a.test{display:inline-block;margin-top:12px;font-size:14px;color:var(--green)}
+</style>
+</head>
+<body>
+<main>
+  <h1>WhatsApp link dashboard</h1>
+
+  <section id="login" class="card hidden">
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username">
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password">
+    <button id="loginBtn">Log in</button>
+    <div id="loginStatus" class="err"></div>
+  </section>
+
+  <section id="panel" class="card hidden">
+    <p class="current">Live link right now:<br><b id="live">loading…</b></p>
+    <label for="url">New WhatsApp link</label>
+    <input id="url" type="url" inputmode="url" placeholder="https://chat.whatsapp.com/XXXXXXXX">
+    <button id="saveBtn">Save link</button>
+    <div id="status"></div>
+    <a class="test" id="test" href="#" target="_blank" rel="noopener">Test this link</a>
+    <button class="ghost" id="logoutBtn">Log out</button>
+  </section>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, onSnapshot, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { firebaseConfig, LINK_COLLECTION, LINK_DOC } from "./firebase-config.js";
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+const ref = doc(db, LINK_COLLECTION, LINK_DOC);
+const $ = id => document.getElementById(id);
+const valid = u => /^https:\/\/(chat\.whatsapp\.com|wa\.me|api\.whatsapp\.com|whatsapp\.com)\//i.test(u);
+let unsub = null;
+
+onAuthStateChanged(auth, user => {
+  $("login").classList.toggle("hidden", !!user);
+  $("panel").classList.toggle("hidden", !user);
+  if (unsub) { unsub(); unsub = null; }
+  if (user) {
+    unsub = onSnapshot(ref, snap => {
+      const u = snap.exists() ? snap.data().url : "";
+      $("live").textContent = u || "No link set yet";
+      if (u && !$("url").value) $("url").value = u;
+      $("test").href = u || "#";
+    });
+  }
+});
+
+$("loginBtn").onclick = async () => {
+  $("loginStatus").textContent = "";
+  try { await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value); }
+  catch (e) { $("loginStatus").textContent = "Wrong email or password."; }
+};
+
+$("saveBtn").onclick = async () => {
+  const url = $("url").value.trim();
+  const s = $("status");
+  if (!valid(url)) { s.className = "err"; s.textContent = "Enter a full WhatsApp link starting with https://chat.whatsapp.com/ or https://wa.me/"; return; }
+  try {
+    await setDoc(ref, { url, updatedAt: serverTimestamp() });
+    s.className = "ok"; s.textContent = "Saved. New visitors go to this link now.";
+  } catch (e) { s.className = "err"; s.textContent = "Could not save. Check you are logged in and the Firestore rules are published."; }
+};
+
+$("logoutBtn").onclick = () => signOut(auth);
+</script>
+</body>
+</html>

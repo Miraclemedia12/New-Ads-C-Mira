@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Opening WhatsApp…</title>
+<style>
+  html,body{margin:0;height:100%;background:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;color:#222}
+  #fallback{display:none;text-align:center}
+  #btn{display:inline-block;margin-top:12px;padding:14px 28px;border-radius:999px;background:#25D366;color:#fff;font-weight:600;text-decoration:none;font-size:17px}
+</style>
+</head>
+<body>
+<div id="fallback">
+  <p id="msg">Tap below to continue to WhatsApp.</p>
+  <a id="btn" href="#" onclick="location.reload();return false;">Continue</a>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, getDocFromServer } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { firebaseConfig, LINK_COLLECTION, LINK_DOC } from "./firebase-config.js";
+
+function showFallback(url){
+  document.getElementById("fallback").style.display = "block";
+  const btn = document.getElementById("btn");
+  if (url){ btn.href = url; btn.textContent = "Open WhatsApp"; btn.onclick = null; }
+}
+
+try {
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  // getDocFromServer = always the latest link, never a cached old one
+  const snap = await getDocFromServer(doc(db, LINK_COLLECTION, LINK_DOC));
+  const url = snap.exists() ? (snap.data().url || "").trim() : "";
+  if (/^https:\/\/(chat\.whatsapp\.com|wa\.me|api\.whatsapp\.com|whatsapp\.com)\//i.test(url)) {
+    window.location.replace(url);
+    setTimeout(() => showFallback(url), 2500); // in case the in-app browser blocks the redirect
+  } else {
+    showFallback(null);
+  }
+} catch (e) {
+  console.error(e);
+  showFallback(null);
+}
+</script>
+</body>
+</html>
